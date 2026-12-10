@@ -1,0 +1,72 @@
+cat << 'EOF' > deploy_oneved.yml
+---
+- name: Deploy OneVed Website
+  hosts: all
+  become: yes
+
+  vars:
+    web_root: /var/www/oneved
+    site_port: 80
+
+  tasks:
+    - name: Update apt cache and install Nginx
+      apt:
+        name: nginx
+        state: present
+        update_cache: yes
+
+    - name: Ensure Nginx service is running and enabled on boot
+      service:
+        name: nginx
+        state: started
+        enabled: yes
+
+    - name: Create OneVed web root directory
+      file:
+        path: "{{ web_root }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: '0755'
+
+    - name: Copy website files from Git repo to target server
+      copy:
+        src: site_files/
+        dest: "{{ web_root }}/"
+        owner: www-data
+        group: www-data
+        mode: '0644'
+
+    - name: Create Nginx server block configuration for OneVed
+      copy:
+        dest: /etc/nginx/sites-available/oneved
+        content: |
+          server {
+              listen {{ site_port }} default_server;
+              listen [::]:{{ site_port }} default_server;
+
+              root {{ web_root }};
+              index index.html index.htm;
+
+              server_name _;
+
+              location / {
+                  try_files $uri $uri/ =404;
+              }
+          }
+      notify: Reload Nginx
+
+    - name: Enable OneVed Nginx site and replace default config
+      file:
+        src: /etc/nginx/sites-available/oneved
+        dest: /etc/nginx/sites-enabled/default
+        state: link
+        force: yes
+      notify: Reload Nginx
+
+  handlers:
+    - name: Reload Nginx
+      service:
+        name: nginx
+        state: reloaded
+EOF
