@@ -17,7 +17,9 @@
       --border: #e4e7eb;
     }
 
-    * {
+    *,
+    *::before,
+    *::after {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
@@ -83,7 +85,8 @@
     nav {
       display: flex;
       align-items: center;
-      gap: 28px;
+      flex-wrap: wrap;
+      gap: 24px;
     }
 
     nav a {
@@ -206,6 +209,7 @@
     /* Section Containers */
     section {
       padding: 68px 24px;
+      scroll-margin-top: 96px;
     }
 
     .container {
@@ -405,6 +409,10 @@
       border-color: var(--forest);
     }
 
+    .honey-field {
+      display: none;
+    }
+
     .submit-btn {
       width: 100%;
       background-color: var(--forest);
@@ -420,6 +428,11 @@
 
     .submit-btn:hover {
       background-color: var(--forest-dark);
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
     }
 
     .form-status {
@@ -496,8 +509,28 @@
         font-size: 2.1rem;
       }
 
+      .hero-image img {
+        height: 280px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .nav-container {
+        justify-content: center;
+      }
+
+      .brand img {
+        height: 64px;
+      }
+
       nav {
-        gap: 16px;
+        justify-content: center;
+        gap: 12px 16px;
+      }
+
+      .contact-card,
+      .location-card {
+        padding: 22px;
       }
     }
   </style>
@@ -515,7 +548,7 @@
       <a href="#" class="brand">
         <img src="assets/oneved-logo.webp" alt="OneVed - The E-Shopping Destination" />
       </a>
-      <nav>
+      <nav aria-label="Primary Navigation">
         <a href="#collections">Collections</a>
         <a href="#why-oneved">Why OneVed</a>
         <a href="#contact">Office &amp; Map</a>
@@ -687,6 +720,7 @@
           <form id="oneved-contact-form" action="https://formsubmit.co/ajax/surajtelgar19@gmail.com" method="POST">
             <input type="hidden" name="_subject" value="New Inquiry from OneVed Website!" />
             <input type="hidden" name="_captcha" value="false" />
+            <input type="text" name="_honey" class="honey-field" tabindex="-1" autocomplete="off" />
 
             <div class="form-group">
               <label for="name">Full Name *</label>
@@ -719,14 +753,14 @@
             </div>
 
             <button type="submit" class="submit-btn" id="submit-btn">Send Message</button>
-            <div id="form-status" class="form-status"></div>
+            <div id="form-status" class="form-status" role="status" aria-live="polite"></div>
           </form>
         </div>
 
         <!-- Office Details & Interactive Map -->
         <div class="location-card">
           <h3>Our Office</h3>
-          <p class="subtext">Visit our office at Cosmo Plaza in Moshi, Pune or view the location on the map below.</p>
+          <p class="subtext">Visit our office at Cosmo Infinity Planet in Moshi, Pune or view the location on the map below.</p>
 
           <ul class="office-details">
             <li><strong>Brand:</strong> OneVed — The E-Shopping Destination</li>
@@ -738,8 +772,8 @@
 
           <div class="map-frame">
             <iframe
-              title="OneVed Office Location - Cosmo Plaza, Moshi, Pune"
-              src="https://www.google.com/maps?q=Cosmo+Plaza,+Moshi,+Pune,+Maharashtra,+India&output=embed"
+              title="OneVed Office Location - Cosmo Infinity Planet, Moshi, Pune"
+              src="https://www.google.com/maps?q=Cosmo+Infinity+Planet,+Moshi,+Pune,+Maharashtra,+India&output=embed"
               loading="lazy"
               referrerpolicy="no-referrer-when-downgrade">
             </iframe>
@@ -777,7 +811,7 @@
 
         const data = await response.json();
 
-        if (response.ok && data.success !== "false") {
+        if (response.ok && (data.success === true || data.success === "true")) {
           statusBox.className = "form-status success";
           statusBox.textContent = "Thank you! Your message has been sent to the OneVed team.";
           form.reset();
