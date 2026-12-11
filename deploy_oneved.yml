@@ -1,4 +1,3 @@
-cat << 'EOF' > deploy_oneved.yml
 ---
 - name: Deploy OneVed Website
   hosts: all
@@ -69,4 +68,3 @@ cat << 'EOF' > deploy_oneved.yml
       service:
         name: nginx
         state: reloaded
-EOF
