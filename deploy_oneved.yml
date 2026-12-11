@@ -3,67 +3,55 @@
   hosts: all
   become: yes
 
-  vars:
-    web_root: /var/www/oneved
-    site_port: 80
-
   tasks:
-    - name: Update apt cache and install Nginx
+    - name: Ensure Apache (httpd) is installed on CentOS/RHEL
+      yum:
+        name: httpd
+        state: present
+      when: ansible_os_family == "RedHat"
+
+    - name: Ensure Apache (httpd) is started and enabled on CentOS/RHEL
+      service:
+        name: httpd
+        state: started
+        enabled: yes
+      when: ansible_os_family == "RedHat"
+
+    - name: Copy website files to CentOS Apache web root (/var/www/html)
+      copy:
+        src: site_files/
+        dest: /var/www/html/
+        owner: apache
+        group: apache
+        mode: '0644'
+        directory_mode: '0755'
+      when: ansible_os_family == "RedHat"
+      notify: Reload Apache
+
+    - name: Ensure Nginx is installed on Debian/Ubuntu
       apt:
         name: nginx
         state: present
         update_cache: yes
+      when: ansible_os_family == "Debian"
 
-    - name: Ensure Nginx service is running and enabled on boot
-      service:
-        name: nginx
-        state: started
-        enabled: yes
-
-    - name: Create OneVed web root directory
-      file:
-        path: "{{ web_root }}"
-        state: directory
-        owner: www-data
-        group: www-data
-        mode: '0755'
-
-    - name: Copy website files from Git repo to target server
+    - name: Copy website files to Ubuntu Nginx web root (/var/www/oneved)
       copy:
         src: site_files/
-        dest: "{{ web_root }}/"
+        dest: /var/www/oneved/
         owner: www-data
         group: www-data
         mode: '0644'
-
-    - name: Create Nginx server block configuration for OneVed
-      copy:
-        dest: /etc/nginx/sites-available/oneved
-        content: |
-          server {
-              listen {{ site_port }} default_server;
-              listen [::]:{{ site_port }} default_server;
-
-              root {{ web_root }};
-              index index.html index.htm;
-
-              server_name _;
-
-              location / {
-                  try_files $uri $uri/ =404;
-              }
-          }
-      notify: Reload Nginx
-
-    - name: Enable OneVed Nginx site and replace default config
-      file:
-        src: /etc/nginx/sites-available/oneved
-        dest: /etc/nginx/sites-enabled/default
-        state: link
-        force: yes
+        directory_mode: '0755'
+      when: ansible_os_family == "Debian"
       notify: Reload Nginx
 
   handlers:
+    - name: Reload Apache
+      service:
+        name: httpd
+        state: reloaded
+
     - name: Reload Nginx
       service:
         name: nginx
