@@ -1,58 +1,119 @@
 ---
-- name: Deploy OneVed Website
+- name: Deploy OneVed Website to CentOS Stream 9 and Ubuntu 22.04
   hosts: all
-  become: yes
+  become: true
+
+  vars:
+    site_src_dir: "{{ playbook_dir }}/site_files"
+    web_root: /var/www/html
 
   tasks:
-    - name: Ensure Apache (httpd) is installed on CentOS/RHEL
-      yum:
-        name: httpd
-        state: present
-      when: ansible_os_family == "RedHat"
+    - name: Ensure /var/www/html exists
+      ansible.builtin.file:
+        path: "{{ web_root }}"
+        state: directory
+        mode: "0755"
 
-    - name: Ensure Apache (httpd) is started and enabled on CentOS/RHEL
-      service:
-        name: httpd
-        state: started
-        enabled: yes
+    # ---------------- CentOS Stream 9 / RHEL Family (Apache httpd) ----------------
+    - name: Configure Apache (httpd) on RedHat/CentOS hosts
       when: ansible_os_family == "RedHat"
+      block:
+        - name: Install httpd and policycoreutils-python-utils
+          ansible.builtin.dnf:
+            name:
+              - httpd
+              - policycoreutils-python-utils
+            state: present
 
-    - name: Copy website files to CentOS Apache web root (/var/www/html)
-      copy:
-        src: site_files/
-        dest: /var/www/html/
-        owner: apache
-        group: apache
-        mode: '0644'
-        directory_mode: '0755'
-      when: ansible_os_family == "RedHat"
-      notify: Reload Apache
+        - name: Stop and disable nginx if running so httpd can bind to port 80
+          ansible.builtin.systemd:
+            name: nginx
+            state: stopped
+            enabled: false
+          failed_when: false
 
-    - name: Ensure Nginx is installed on Debian/Ubuntu
-      apt:
-        name: nginx
-        state: present
-        update_cache: yes
+        - name: Set a global ServerName in Apache to avoid AH00558 warnings
+          ansible.builtin.copy:
+            dest: /etc/httpd/conf.d/servername.conf
+            content: "ServerName localhost\n"
+            owner: root
+            group: root
+            mode: "0644"
+          notify: Restart httpd
+
+        - name: Ensure httpd is enabled and started
+          ansible.builtin.systemd:
+            name: httpd
+            state: started
+            enabled: true
+
+        - name: Allow HTTP service in firewalld if active
+          ansible.builtin.firewalld:
+            service: http
+            permanent: true
+            state: enabled
+            immediate: true
+          failed_when: false
+
+    # ---------------- Ubuntu / Debian Family (Nginx) ----------------
+    - name: Configure Nginx on Debian/Ubuntu hosts
       when: ansible_os_family == "Debian"
+      block:
+        - name: Update apt cache and install nginx
+          ansible.builtin.apt:
+            name: nginx
+            state: present
+            update_cache: true
 
-    - name: Copy website files to Ubuntu Nginx web root (/var/www/oneved)
-      copy:
-        src: site_files/
-        dest: /var/www/oneved/
-        owner: www-data
-        group: www-data
-        mode: '0644'
-        directory_mode: '0755'
-      when: ansible_os_family == "Debian"
-      notify: Reload Nginx
+        - name: Stop and disable apache2 if running so nginx can bind to port 80
+          ansible.builtin.systemd:
+            name: apache2
+            state: stopped
+            enabled: false
+          failed_when: false
+
+        - name: Point default Nginx site root to /var/www/html
+          ansible.builtin.template:
+            src: "{{ site_src_dir }}/nginx_oneved.conf.j2"
+            dest: /etc/nginx/sites-available/default
+            owner: root
+            group: root
+            mode: "0644"
+          when: false # Enable or replace with ansible.builtin.copy/lineinfile if customizing vhost
+
+        - name: Ensure nginx is enabled and started
+          ansible.builtin.systemd:
+            name: nginx
+            state: started
+            enabled: true
+
+    # ---------------- Website Content & Permissions ----------------
+    - name: Deploy OneVed index.html to web root
+      ansible.builtin.copy:
+        src: "{{ site_src_dir }}/index.html"
+        dest: "{{ web_root }}/index.html"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Deploy OneVed assets directory to web root
+      ansible.builtin.copy:
+        src: "{{ site_src_dir }}/assets/"
+        dest: "{{ web_root }}/assets/"
+        owner: root
+        group: root
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: Restore SELinux file contexts on /var/www/html if SELinux is enforcing/permissive
+      ansible.builtin.command:
+        cmd: "restorecon -Rv {{ web_root }}"
+      register: restorecon_result
+      changed_when: "'Relabeled' in restorecon_result.stdout"
+      failed_when: false
 
   handlers:
-    - name: Reload Apache
-      service:
+    - name: Restart httpd
+      ansible.builtin.systemd:
         name: httpd
-        state: reloaded
-
-    - name: Reload Nginx
-      service:
-        name: nginx
-        state: reloaded
+        state: restarted
